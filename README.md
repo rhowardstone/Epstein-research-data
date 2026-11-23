@@ -36,14 +36,22 @@ Structured data exports from the forensic analysis of the DOJ Jeffrey Epstein fi
 
 ## Quick Start
 
-All databases are in a single release: **[v5.2 — Complete Database Collection](https://github.com/rhowardstone/Epstein-research-data/releases/tag/v5.2)** (PII-redacted).
+All databases are in a single release: **[v6 — re-OCR corpus + derived databases](https://github.com/rhowardstone/Epstein-research-data/releases/tag/v6)** (25 assets, 6.0 GB, PII-redacted).
+
+v6 replaces the text layer of the entire corpus with a re-OCR pass. Handwriting,
+Cyrillic and poor scans are far more findable than in v5.2. See `NOTES.md` in the
+release for what was measured, on what sample, and what was not.
 
 ```bash
-# Download the full text corpus (split into 2 parts, ~2.3 GB total)
-wget https://github.com/rhowardstone/Epstein-research-data/releases/download/v5.2/ftc_final_part_aa
-wget https://github.com/rhowardstone/Epstein-research-data/releases/download/v5.2/ftc_final_part_ab
-cat ftc_final_part_* > full_text_corpus.db.gz
-gunzip full_text_corpus.db.gz
+# Download the full text corpus (3 parts, 4.3 GB compressed -> ~15 GB on disk)
+REL=https://github.com/rhowardstone/Epstein-research-data/releases/download/v6
+wget $REL/ftc_v6_part_aa
+wget $REL/ftc_v6_part_ab
+wget $REL/ftc_v6_part_ac
+cat ftc_v6_part_* | gunzip > full_text_corpus.db
+
+# Verify before trusting it
+wget $REL/SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt --ignore-missing
 
 # Search the full text corpus
 sqlite3 full_text_corpus.db "SELECT efta_number, page_number, substr(text_content, 1, 200) FROM pages WHERE text_content LIKE '%Leon Black%' LIMIT 10;"
@@ -56,17 +64,38 @@ sqlite3 full_text_corpus.db "SELECT p.efta_number, p.page_number, substr(p.text_
 
 ## Databases
 
-All databases available in the [v5.2 release](https://github.com/rhowardstone/Epstein-research-data/releases/tag/v5.2).
+All databases available in the [v6 release](https://github.com/rhowardstone/Epstein-research-data/releases/tag/v6).
+
+The older [v5.2 release](https://github.com/rhowardstone/Epstein-research-data/releases/tag/v5.2)
+remains available and is the right choice if you are reproducing work published
+against the original OCR, or comparing the two readings of a page.
+
+**If you modify the corpus:** `pages_fts` is an external-content FTS5 index over
+`pages` with no triggers. A bulk `UPDATE` to `pages` leaves the index silently
+disagreeing with the table — search then returns stale text with no error. Run
+`INSERT INTO pages_fts(pages_fts) VALUES('rebuild')` afterwards.
+
+Three databases below are marked **v5.2 only**: they were not rebuilt for v6
+because they analyse the ORIGINAL OCR text layer, and re-running them against
+the new one would change what they measure. Download those from the v5.2
+release; everything else is current in v6.
 
 | Database | Compressed | Description |
 |----------|-----------|-------------|
 | `full_text_corpus.db` | 2.3 GB (split) | Master text database. 1.4M docs, 2.9M pages with full text and FTS5 search. DS1-12 + House Oversight (DS99) + FBI Vault (DS98) + native spreadsheets. PII-redacted. |
 | `concordance_complete.db` | 137 MB | Cross-reference with email threads, folder inventory, production metadata. |
-| `alteration_results.db` | 183 MB | 212K change units with diff text, pixel-diff, LLM classification of post-release DOJ document modifications. |
+| `alteration_results.db` | v5.2 only | 212K change units with diff text, pixel-diff, LLM classification of post-release DOJ document modifications. |
 | `redaction_analysis_v2.db` | 166 MB | 2.6M redaction boxes, 850K doc summaries, 39K reconstructed pages, 107K extracted entities. |
-| `redaction_analysis_ds10.db` | 87 MB | Dataset 10 deep redaction analysis. |
+| `redaction_analysis_ds10.db` | v5.2 only | Dataset 10 deep redaction analysis. |
 | `image_analysis.db` | 64 MB | 38K+ extracted images with AI-generated descriptions. |
-| `secondary_stamps.db` | — | 835K documents mapped to parallel Bates numbering systems (R1, JPM-SDNY, DB-SDNY, SDNY-GM). |
+| `secondary_stamps.db` | 84 MB | 835K documents mapped to parallel Bates numbering systems (R1, JPM-SDNY, DB-SDNY, SDNY-GM). |
+| `email_metadata.db` | 396 MB | 1,883,726 parsed emails with headers, plus 88,983 communication pairs — use this instead of re-parsing headers out of OCR. |
+| `page_classifications.db` | 229 MB | 2,914,933 pages typed across 97 categories, plus document-level types for 1,416,711 documents (v1/v2/v3 passes). |
+| `search_index.db` | 238 MB | 1,425,439 document rows backing the site's search filters, plus 2,892 person records. |
+| `related_docs.db` | 112 MB | 6,544,704 precomputed document-to-document relationships. |
+| `external_mentions.db` | 4 MB | 32,315 external references to corpus documents found in published reporting. |
+| `report_mentions.db` | 1 MB | 16,319 links between the 200+ investigation reports and the documents they cite. |
+| `efta_statements.db` | 1 MB | 2,574 congressional statements about the Epstein files, with 708 catalogued entries. |
 | `deposition_transcripts.db` | — | Whisper-transcribed depositions with speaker diarization (Wexner, Bill Clinton, Hillary Clinton, and others). |
 | `document_status.db` | — | Document availability tracking across DOJ website. |
 | `handwriting_transcriptions.db` | — | Handwritten document transcriptions. |
@@ -74,7 +103,7 @@ All databases available in the [v5.2 release](https://github.com/rhowardstone/Ep
 | `transcripts.db` | 1.7 MB | 1,600+ media files, 435 with speech, 190K words (faster-whisper large-v3). |
 | `ocr_database.db` | 25 MB | Tesseract OCR results for degraded documents. |
 | `spreadsheet_corpus.db` | — | Native spreadsheet data extracted from Dataset 8. |
-| `prosecutorial_query_graph.db` | 2.5 MB | Subpoena analysis: riders, returns, clause fulfillment, investigative gaps. |
+| `prosecutorial_query_graph.db` | v5.2 only | Subpoena analysis: riders, returns, clause fulfillment, investigative gaps. |
 | `knowledge_graph.db` | 764 KB | 524 curated entities, 2,096 relationships. |
 | `communications.db` | — | Email thread analysis. |
 | `persons_registry.json` | — | 1,600+ persons merged from 9 sources with aliases and categories. |
